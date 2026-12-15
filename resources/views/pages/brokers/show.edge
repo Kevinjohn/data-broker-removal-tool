@@ -1,0 +1,245 @@
+@layouts.app({ title: broker.name })
+  @page()
+    <div class="ui-page-head">
+      <div>
+        <a
+          href="{{
+            route(
+              'brokers.index',
+              {},
+              { qs: activeProfile ? { profile: activeProfile.slug } : {} },
+            )
+          }}"
+          style="font-size:13px;color:var(--muted);display:inline-block;margin-bottom:8px;"
+        >
+          ← Back to All Brokers
+        </a>
+        <h1>{{ broker.name }}</h1>
+        <div class="ui-toolbar" style="margin-top:6px;gap:6px;">
+          <span class="ui-pill ui-pill--muted">{{ broker.region.toUpperCase() }}</span>
+          <span class="ui-pill ui-pill--muted">
+            {{ broker.tier === 'core' ? 'Priority' : 'Extended' }}
+          </span>
+          <span class="ui-pill ui-pill--muted">{{ broker.difficulty }} effort</span>
+          @if(activeProfile)
+            <span class="ui-pill ui-pill--{{ statusTone(currentStatus) }}">
+              {{ statusLabel(currentStatus) }}
+            </span>
+          @end
+          @if(broker.needsRegistryUpdate)
+            <span class="ui-pill ui-pill--err">Needs address check</span>
+          @end
+        </div>
+      </div>
+      <div class="ui-toolbar">
+        @if(broker.needsRegistryUpdate)
+          @form({ route: 'brokers.update', routeParams: { id: broker.id }, method: 'PATCH' })
+            <input type="hidden" name="resetBounce" value="true" />
+            <button type="submit" class="btn btn--primary btn--sm">
+              Address Verified · Re-enable
+            </button>
+          @end
+        @end
+        @if(broker.optOutUrl)
+          <a
+            href="{{ broker.optOutUrl }}"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn--secondary btn--sm"
+          >
+            Open Opt-Out Portal ↗
+          </a>
+        @end
+      </div>
+    </div>
+
+    <div class="ui-stack">
+      @if(activeProfile)
+        <section class="ui-card">
+          <div class="ui-step-head" style="margin-bottom:10px;">
+            <h2 class="ui-card__title" style="margin:0;">
+              Case Status — {{ activeProfile.fullName }}
+            </h2>
+            <span class="ui-pill ui-pill--{{ statusTone(currentStatus) }}">
+              {{ statusLabel(currentStatus) }}
+            </span>
+          </div>
+
+          @if(brokerCase?.verificationUrl)
+            <div class="ui-banner ui-banner--warn" style="margin-bottom:12px;">
+              <strong>Verification link waiting:</strong>
+              <a
+                href="{{ brokerCase.verificationUrl }}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn--primary btn--sm"
+                style="margin-left:8px;"
+              >
+                Open Verify Link →
+              </a>
+            </div>
+          @end
+
+          @if(brokerCase)
+            <p class="ui-card__desc" style="margin-bottom:12px;">
+              @if(brokerCase.sentAt)
+                <strong>Sent:</strong> {{ brokerCase.sentAt.toISODate() }}
+              @end
+              @if(brokerCase.dueAt)
+                · <strong>Statutory deadline:</strong> {{ brokerCase.dueAt.toISODate() }}
+              @end
+              @if(brokerCase.nextRecheckAt)
+                · <strong>Next recheck:</strong> {{ brokerCase.nextRecheckAt.toISODate() }}
+              @end
+              @if(brokerCase.notes)
+                <br />
+                <strong>Note:</strong> {{ brokerCase.notes }}
+              @end
+            </p>
+          @else
+            <p class="ui-card__desc" style="margin-bottom:12px;">
+              No request recorded yet. Record any manual status change or note for this broker's compliance log.
+            </p>
+          @end
+
+          @let(storedStatus = brokerCase?.status || '')
+          @form({ route: 'broker_cases.store', method: 'POST' })
+            <input type="hidden" name="familyProfileId" value="{{ activeProfile.id }}" />
+            <input type="hidden" name="brokerId" value="{{ broker.id }}" />
+            <div class="ui-toolbar" style="align-items:flex-end;">
+              <div class="ui-field">
+                <label class="ui-label" style="font-size:12px;" for="detail-status">Status</label>
+                <select
+                  id="detail-status"
+                  name="status"
+                  required
+                  class="ui-select ui-select--inline"
+                >
+                  <option value="" disabled {{ !storedStatus ? 'selected' : '' }}>
+                    Choose status…
+                  </option>
+                  <option value="not_started" {{ storedStatus === 'not_started' ? 'selected' : '' }}>
+                    Not started (reset)
+                  </option>
+                  <option value="sent" {{ storedStatus === 'sent' ? 'selected' : '' }}>Sent</option>
+                  <option
+                    value="awaiting_verification"
+                    {{ storedStatus === 'awaiting_verification' ? 'selected' : '' }}
+                  >
+                    Verify needed
+                  </option>
+                  <option
+                    value="confirmed_removed"
+                    {{ storedStatus === 'confirmed_removed' ? 'selected' : '' }}
+                  >
+                    Removed
+                  </option>
+                  <option value="suppressed" {{ storedStatus === 'suppressed' ? 'selected' : '' }}>
+                    Suppressed
+                  </option>
+                  <option
+                    value="no_data_found"
+                    {{ storedStatus === 'no_data_found' ? 'selected' : '' }}
+                  >
+                    No data found
+                  </option>
+                  <option
+                    value="manual_pending"
+                    {{ storedStatus === 'manual_pending' ? 'selected' : '' }}
+                  >
+                    Form pending
+                  </option>
+                  <option value="bounced" {{ storedStatus === 'bounced' ? 'selected' : '' }}>
+                    Bounced
+                  </option>
+                  <option value="refused" {{ storedStatus === 'refused' ? 'selected' : '' }}>
+                    Refused
+                  </option>
+                </select>
+              </div>
+              <div class="ui-field" style="flex:1;min-width:200px;">
+                <label class="ui-label" style="font-size:12px;" for="detail-notes">
+                  Note (optional)
+                </label>
+                <input
+                  id="detail-notes"
+                  name="notes"
+                  type="text"
+                  value="{{ brokerCase?.notes || '' }}"
+                  placeholder="e.g. Submitted web form, ref #12345"
+                  class="ui-input"
+                  style="height:34px;"
+                />
+              </div>
+              <button type="submit" class="btn btn--primary btn--sm" style="height:34px;">
+                Save Status
+              </button>
+            </div>
+          @end
+        </section>
+
+        @if(entries.length > 0)
+          <section class="ui-card">
+            <h2 class="ui-card__title">Compliance Log ({{ entries.length }})</h2>
+            <div class="ui-stack" style="gap:8px;">
+              @each(entry in entries)
+                <div
+                  style="padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--paper);font-size:13px;"
+                >
+                  <div
+                    style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:2px;"
+                  >
+                    <strong>{{ entry.entryType.replace(/_/g, ' ') }}</strong>
+                    <span style="color:var(--muted);font-size:12px;">
+                      {{ entry.occurredAt.toISODate() }}
+                      @if(entry.refId)
+                        · {{ entry.refId }}
+                      @end
+                    </span>
+                  </div>
+                  @if(entry.bodySnippet)
+                    <p class="ui-card__desc" style="font-size:12.5px;">{{ entry.bodySnippet }}</p>
+                  @end
+                  @if(entry.verificationUrl)
+                    <a
+                      href="{{ entry.verificationUrl }}"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style="font-size:12px;text-decoration:underline;display:inline-block;margin-top:4px;"
+                    >
+                      Open verification link ↗
+                    </a>
+                  @end
+                </div>
+              @end
+            </div>
+          </section>
+        @end
+      @end
+
+      @if(emailPreview)
+        <section class="ui-card">
+          <h2 class="ui-card__title">GDPR Article 17 Erasure Email Preview</h2>
+          <p class="ui-card__desc" style="margin-bottom:12px;">
+            <strong>To:</strong>
+            {{ emailPreview.recipient || '(Web form only)' }}
+            <br />
+            <strong>Subject:</strong>
+            {{ emailPreview.subject }}
+          </p>
+          <pre class="ui-pre">{{ emailPreview.body }}</pre>
+        </section>
+      @end
+
+      @if(complaintPack)
+        <section class="ui-card">
+          <h2 class="ui-card__title">UK ICO / Irish DPC Complaint Pack</h2>
+          <p class="ui-card__desc" style="margin-bottom:12px;">
+            Ready to copy into the UK Information Commissioner's Office or Irish Data Protection Commission portal if overdue.
+          </p>
+          <pre class="ui-pre">{{ complaintPack }}</pre>
+        </section>
+      @end
+    </div>
+  @end
+@end

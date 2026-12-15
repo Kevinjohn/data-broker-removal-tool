@@ -1,0 +1,295 @@
+@layouts.app({ title: profile ? 'Edit Family Member' : 'Add Family Member' })
+  @page()
+    <div class="ui-page-head">
+      <div>
+        <h1>{{ profile ? `Edit ${profile.fullName}` : 'Add Family Member' }}</h1>
+        <p class="ui-subtitle">
+          Just enter their name and email to get started. Personal details are encrypted at rest in your database.
+        </p>
+      </div>
+      <a href="{{ route('family_profiles.index') }}" class="btn btn--secondary btn--sm">
+        ← Back to Profiles
+      </a>
+    </div>
+
+    <div class="ui-card" style="max-width:640px;">
+      @if(flashMessages?.has('inputErrorsBag'))
+        <div class="ui-banner ui-banner--warn" role="alert" style="margin-bottom:16px;">
+          Please check the highlighted fields below and try again.
+        </div>
+      @end
+      @form({
+        route: profile ? 'family_profiles.update' : 'family_profiles.store',
+        routeParams: profile ? { id: profile.id } : undefined,
+        method: profile ? 'PUT' : 'POST',
+      })
+        <div class="ui-form-grid">
+          <div class="ui-field">
+            <label class="ui-label" for="fullName">Full Name</label>
+            <input
+              id="fullName"
+              name="fullName"
+              type="text"
+              required
+              autofocus
+              placeholder="e.g. Alex Murphy"
+              value="{{ old('fullName', profile?.fullName || '') }}"
+              class="ui-input"
+            />
+            @if(flashMessages?.has('inputErrorsBag.fullName'))
+              <p class="ui-hint" style="color:var(--err);">
+                {{ flashMessages.get('inputErrorsBag.fullName')[0] }}
+              </p>
+            @end
+          </div>
+
+          <div class="ui-field">
+            <label class="ui-label" for="emailsText">Email Address(es) to Remove</label>
+            <textarea
+              id="emailsText"
+              name="emailsText"
+              rows="2"
+              required
+              placeholder="alex@example.com"
+              class="ui-textarea"
+            >{{ old('emailsText', profile ? profile.emails.join(', ') : '') }}</textarea>
+            <p class="ui-hint">
+              You can list more than one email, separated by commas or new lines.
+            </p>
+            @if(flashMessages?.has('inputErrorsBag.emailsText'))
+              <p class="ui-hint" style="color:var(--err);">
+                Enter one or more valid email addresses separated by commas or new lines.
+              </p>
+            @end
+          </div>
+
+          <div class="ui-field">
+            <label class="ui-label" for="jurisdiction">Which Privacy Laws Apply?</label>
+            @let(selectedJurisdiction = old('jurisdiction', profile?.jurisdiction || 'both'))
+            <select id="jurisdiction" name="jurisdiction" class="ui-select">
+              <option value="both" {{ selectedJurisdiction === 'both' ? 'selected' : '' }}>
+                UK GDPR + EU GDPR (Ireland) — Recommended
+              </option>
+              <option value="uk" {{ selectedJurisdiction === 'uk' ? 'selected' : '' }}>
+                UK GDPR only
+              </option>
+              <option value="eu" {{ selectedJurisdiction === 'eu' ? 'selected' : '' }}>
+                EU GDPR (Irish DPC) only
+              </option>
+            </select>
+          </div>
+
+          <p class="ui-hint" style="margin:0;">
+            <strong>Privacy default:</strong>
+            Requests start in
+            <strong>Minimal</strong>
+            mode (only name &amp; primary email are shared). You can add more details below if a broker ever asks.
+          </p>
+
+          <details
+            class="ui-details"
+            {{
+              profile &&
+              (profile.agentName ||
+                profile.disclosureLevel !== 'minimal' ||
+                profile.ukCity ||
+                profile.ukPostcode ||
+                profile.ieCity ||
+                profile.ieEircode ||
+                profile.fromEmail ||
+                profile.replyToEmail)
+                ? 'open'
+                : ''
+            }}
+          >
+            <summary>
+              Optional: Acting for a Family Member, Extra Details &amp; Disclosure Level
+            </summary>
+            <div class="ui-details__body">
+              <div class="ui-field">
+                <label class="ui-label" for="disclosureLevel">How Much Information to Share</label>
+                @let(selectedDisclosure = old(
+                  'disclosureLevel',
+                  profile?.disclosureLevel || 'minimal',
+                ))
+                <select id="disclosureLevel" name="disclosureLevel" class="ui-select">
+                  <option value="minimal" {{ selectedDisclosure === 'minimal' ? 'selected' : '' }}>
+                    Minimal — Name &amp; primary email only (Recommended)
+                  </option>
+                  <option
+                    value="standard"
+                    {{ selectedDisclosure === 'standard' ? 'selected' : '' }}
+                  >
+                    Standard — All emails &amp; city
+                  </option>
+                  <option value="full" {{ selectedDisclosure === 'full' ? 'selected' : '' }}>
+                    Full — Previous names &amp; postcode/Eircode
+                  </option>
+                </select>
+              </div>
+
+              <div class="ui-form-row-2">
+                <div class="ui-field">
+                  <label class="ui-label" for="agentName">Authorised Representative Name</label>
+                  <input
+                    id="agentName"
+                    name="agentName"
+                    type="text"
+                    placeholder="Leave blank if this is for yourself"
+                    value="{{ old('agentName', profile?.agentName || '') }}"
+                    class="ui-input"
+                  />
+                </div>
+                <div class="ui-field">
+                  <label class="ui-label" for="agentRelationship">Relationship</label>
+                  <input
+                    id="agentRelationship"
+                    name="agentRelationship"
+                    type="text"
+                    placeholder="e.g. Parent, Authorised Representative"
+                    value="{{
+                      old(
+                        'agentRelationship',
+                        profile?.agentRelationship || '',
+                      )
+                    }}"
+                    class="ui-input"
+                  />
+                </div>
+              </div>
+
+              <label
+                style="display:flex;gap:10px;align-items:flex-start;font-size:13.5px;cursor:pointer;"
+              >
+                <input
+                  type="checkbox"
+                  name="confirmAuthority"
+                  value="true"
+                  style="margin-top:3px;width:16px;height:16px;accent-color:var(--ink);"
+                  {{
+                    old('confirmAuthority') === 'true' ||
+                    (!flashMessages?.has('inputErrorsBag') && profile?.authorityConfirmedAt)
+                      ? 'checked'
+                      : ''
+                  }}
+                />
+                <span>
+                  I confirm a signed GDPR Letter of Authority (or parental responsibility) is held on file for this representative.
+                </span>
+              </label>
+
+              <div class="ui-field">
+                <label class="ui-label" for="aliasesText">Previous / Maiden Names</label>
+                <input
+                  id="aliasesText"
+                  name="aliasesText"
+                  type="text"
+                  placeholder="Only shared if disclosure is set to Full"
+                  value="{{
+                    old(
+                      'aliasesText',
+                      profile ? profile.aliases.join(', ') : '',
+                    )
+                  }}"
+                  class="ui-input"
+                />
+              </div>
+
+              <div class="ui-form-row-2">
+                <div class="ui-field">
+                  <label class="ui-label" for="ukCity">UK City</label>
+                  <input
+                    id="ukCity"
+                    name="ukCity"
+                    type="text"
+                    placeholder="e.g. London"
+                    value="{{ old('ukCity', profile?.ukCity || '') }}"
+                    class="ui-input"
+                  />
+                </div>
+                <div class="ui-field">
+                  <label class="ui-label" for="ukPostcode">UK Postcode</label>
+                  <input
+                    id="ukPostcode"
+                    name="ukPostcode"
+                    type="text"
+                    placeholder="Only shared at Full level"
+                    value="{{ old('ukPostcode', profile?.ukPostcode || '') }}"
+                    class="ui-input"
+                  />
+                </div>
+              </div>
+
+              <div class="ui-form-row-2">
+                <div class="ui-field">
+                  <label class="ui-label" for="ieCity">Ireland City</label>
+                  <input
+                    id="ieCity"
+                    name="ieCity"
+                    type="text"
+                    placeholder="e.g. Dublin"
+                    value="{{ old('ieCity', profile?.ieCity || '') }}"
+                    class="ui-input"
+                  />
+                </div>
+                <div class="ui-field">
+                  <label class="ui-label" for="ieEircode">Ireland Eircode</label>
+                  <input
+                    id="ieEircode"
+                    name="ieEircode"
+                    type="text"
+                    placeholder="Only shared at Full level"
+                    value="{{ old('ieEircode', profile?.ieEircode || '') }}"
+                    class="ui-input"
+                  />
+                </div>
+              </div>
+
+              <div class="ui-form-row-2">
+                <div class="ui-field">
+                  <label class="ui-label" for="fromEmail">Custom Sender Address</label>
+                  <input
+                    id="fromEmail"
+                    name="fromEmail"
+                    type="email"
+                    placeholder="Leave blank to use default sender"
+                    value="{{ old('fromEmail', profile?.fromEmail || '') }}"
+                    class="ui-input"
+                  />
+                  @if(flashMessages?.has('inputErrorsBag.fromEmail'))
+                    <p class="ui-hint" style="color:var(--err);">
+                      {{ flashMessages.get('inputErrorsBag.fromEmail')[0] }}
+                    </p>
+                  @end
+                </div>
+                <div class="ui-field">
+                  <label class="ui-label" for="replyToEmail">Reply-To Address</label>
+                  <input
+                    id="replyToEmail"
+                    name="replyToEmail"
+                    type="email"
+                    placeholder="Dedicated privacy mailbox (optional)"
+                    value="{{ old('replyToEmail', profile?.replyToEmail || '') }}"
+                    class="ui-input"
+                  />
+                  @if(flashMessages?.has('inputErrorsBag.replyToEmail'))
+                    <p class="ui-hint" style="color:var(--err);">
+                      {{ flashMessages.get('inputErrorsBag.replyToEmail')[0] }}
+                    </p>
+                  @end
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <div style="display:flex;gap:10px;align-items:center;padding-top:4px;">
+            <button type="submit" class="btn btn--primary">
+              {{ profile ? 'Save Changes' : 'Save & Start Monthly Routine →' }}
+            </button>
+            <a href="{{ route('family_profiles.index') }}" class="btn btn--ghost">Cancel</a>
+          </div>
+        </div>
+      @end
+    </div>
+  @end
+@end

@@ -1,0 +1,112 @@
+@layouts.app({ title: 'System Check' })
+  @page()
+    <div class="ui-page-head">
+      <div>
+        <h1>Setup &amp; System Check</h1>
+        <p class="ui-subtitle">
+          Verify your broker list, household profiles, outbound mail, and optional reply scanner before sending requests.
+        </p>
+      </div>
+      <div class="ui-toolbar">
+        <a href="{{ route('monthly_wizard.index') }}" class="btn btn--secondary btn--sm">
+          Go to Monthly Routine →
+        </a>
+      </div>
+    </div>
+
+    <div class="ui-stack" style="max-width:780px;">
+      <section class="ui-card ui-card--row">
+        <div>
+          <h2 class="ui-card__title">1. Broker Registry</h2>
+          <p class="ui-card__desc">
+            {{ checks.activeBrokers }}
+            active UK, EU, and international data brokers loaded in SQLite.
+          </p>
+        </div>
+        <span class="ui-pill {{ checks.activeBrokers > 0 ? 'ui-pill--ok' : 'ui-pill--err' }}">
+          {{ checks.activeBrokers > 0 ? 'Ready' : 'Needs seed' }}
+        </span>
+      </section>
+
+      <section class="ui-card ui-card--row">
+        <div>
+          <h2 class="ui-card__title">2. Family Profiles</h2>
+          <p class="ui-card__desc">
+            @if(checks.familyProfiles > 0)
+              {{ checks.familyProfiles }}
+              household profile(s) configured with encrypted personal details.
+            @else
+              No household profiles yet — add yourself or a family member to begin.
+            @end
+          </p>
+        </div>
+        <a
+          href="{{
+            checks.familyProfiles > 0
+              ? route('family_profiles.index')
+              : route('family_profiles.create')
+          }}"
+          class="btn {{ checks.familyProfiles > 0 ? 'btn--secondary' : 'btn--primary' }} btn--sm"
+        >
+          {{ checks.familyProfiles > 0 ? 'Manage Profiles' : 'Add First Profile' }}
+        </a>
+      </section>
+
+      <section class="ui-card ui-card--row">
+        <div>
+          <h2 class="ui-card__title">3. Outbound Mail</h2>
+          <p class="ui-card__desc">
+            Send a quick test email to
+            <strong>{{ checks.operatorEmail }}</strong>
+            to verify your Resend or SMTP credentials.
+          </p>
+        </div>
+        @form({ route: 'system_checks.store', method: 'POST' })
+          <input type="hidden" name="action" value="test_mail" />
+          <button type="submit" class="btn btn--primary btn--sm">Send Test Email</button>
+        @end
+      </section>
+
+      <section class="ui-card ui-card--row">
+        <div>
+          <h2 class="ui-card__title">4. Dedicated Privacy Mailbox (Optional)</h2>
+          <p class="ui-card__desc">
+            @if(checks.imapConfigured)
+              IMAP credentials detected — run a read-only check to confirm connectivity.
+            @else
+              Not configured yet. Completely optional — you can track broker replies manually.
+            @end
+          </p>
+        </div>
+        @if(checks.imapConfigured)
+          @form({ route: 'system_checks.store', method: 'POST' })
+            <input type="hidden" name="action" value="test_imap" />
+            <button type="submit" class="btn btn--secondary btn--sm">Test Connection</button>
+          @end
+        @else
+          <span class="ui-pill ui-pill--muted">Optional</span>
+        @end
+      </section>
+
+      <section class="ui-card ui-card--row">
+        <div>
+          <h2 class="ui-card__title">5. Batch Dispatch Worker</h2>
+          <p class="ui-card__desc">
+            @if(checks.embeddedWorker)
+              Embedded worker active — queued batches send automatically in the background (
+              {{ checks.queuedBatches }}
+              queued).
+            @else
+              Scheduled worker mode — Forge Scheduler or cron dispatches queued batches (
+              {{ checks.queuedBatches }}
+              queued).
+            @end
+          </p>
+        </div>
+        <span class="ui-pill {{ checks.embeddedWorker ? 'ui-pill--ok' : 'ui-pill--info' }}">
+          {{ checks.embeddedWorker ? 'Embedded' : 'Scheduled' }}
+        </span>
+      </section>
+    </div>
+  @end
+@end

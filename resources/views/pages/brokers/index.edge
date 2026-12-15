@@ -1,0 +1,494 @@
+@layouts.app({ title: 'All Brokers' })
+  @page()
+    <div class="ui-page-head">
+      <div>
+        <h1>All Data Brokers</h1>
+        <p class="ui-subtitle">
+          Track removal status across UK GDPR (ICO), EU GDPR (Irish DPC), and international brokers.
+        </p>
+      </div>
+      <div class="ui-toolbar">
+        @if(profiles.length > 0)
+          <form method="GET" action="{{ route('brokers.index') }}" class="ui-toolbar">
+            <label for="profile-switcher" class="ui-label" style="font-size:13px;">Member:</label>
+            <select
+              id="profile-switcher"
+              name="profile"
+              class="ui-select ui-select--inline"
+              onchange="this.form.submit()"
+            >
+              @each(item in profiles)
+                <option
+                  value="{{ item.slug }}"
+                  {{ activeProfile && item.id === activeProfile.id ? 'selected' : '' }}
+                >
+                  {{ item.fullName }}
+                </option>
+              @end
+            </select>
+          </form>
+        @end
+
+        <a href="{{ route('family_profiles.create') }}" class="btn btn--secondary btn--sm">
+          + Add Family Member
+        </a>
+      </div>
+    </div>
+    @if(!activeProfile)
+      <div class="ui-card" style="max-width:560px;">
+        <h2 class="ui-card__title">Create your first family profile</h2>
+        <p class="ui-card__desc" style="margin-bottom:14px;">
+          Add yourself or a family member to generate GDPR requests and track all 72 brokers.
+        </p>
+        <a href="{{ route('family_profiles.create') }}" class="btn btn--primary btn--sm">
+          + Add Family Member
+        </a>
+      </div>
+    @else
+      @if(stats)
+        <div class="ui-kpi-grid">
+          <div class="ui-kpi">
+            <div class="ui-kpi__label">Active Brokers</div>
+            <div class="ui-kpi__value">{{ stats.totalBrokers }}</div>
+          </div>
+          <div class="ui-kpi">
+            <div class="ui-kpi__label">Not Started</div>
+            <div class="ui-kpi__value">{{ stats.notStarted }}</div>
+          </div>
+          <div class="ui-kpi">
+            <div class="ui-kpi__label">In Progress</div>
+            <div class="ui-kpi__value" style="color:var(--info);">
+              {{ stats.sent + stats.manualPending }}
+            </div>
+          </div>
+          <div class="ui-kpi">
+            <div class="ui-kpi__label">Verify Needed</div>
+            <div class="ui-kpi__value" style="color:var(--warn);">
+              {{ stats.awaitingVerification }}
+            </div>
+          </div>
+          <div class="ui-kpi">
+            <div class="ui-kpi__label">Resolved</div>
+            <div class="ui-kpi__value" style="color:var(--ok);">{{ stats.resolved }}</div>
+          </div>
+          <div class="ui-kpi">
+            <div class="ui-kpi__label">Needs Action</div>
+            <div class="ui-kpi__value" style="color:var(--err);">
+              {{ stats.overdue + stats.bounced + stats.refused + stats.deliveryUnknown }}
+            </div>
+          </div>
+        </div>
+      @end
+
+      <div class="ui-card ui-card--row" style="margin-bottom:16px;padding:14px 18px;">
+        <div class="ui-toolbar">
+          @form({ route: 'batch_runs.store', method: 'POST' })
+            <input type="hidden" name="familyProfileId" value="{{ activeProfile.id }}" />
+            <input type="hidden" name="tier" value="{{ filters.tier || 'core' }}" />
+            <input type="hidden" name="dryRun" value="true" />
+            <input type="hidden" name="limit" value="{{ dryRunLimit }}" />
+            <button type="submit" class="btn btn--secondary btn--sm">
+              Dry-Run Preview ({{ dryRunLimit }})
+            </button>
+          @end
+
+          <a
+            href="{{
+              route(
+                'monthly_wizard.index',
+                {},
+                { qs: { profile: activeProfile.slug, tier: filters.tier || 'core' } },
+              )
+            }}"
+            class="btn btn--primary btn--sm"
+          >
+            Approve &amp; Queue Live Batch →
+          </a>
+          @if(imapConfigured)
+            @form({ route: 'reply_scans.store', method: 'POST' })
+              <button type="submit" class="btn btn--secondary btn--sm">Scan Privacy Inbox</button>
+            @end
+          @end
+        </div>
+        <div class="ui-toolbar">
+          <span class="ui-pill ui-pill--muted">
+            Disclosure: {{ disclosureLabel(activeProfile.disclosureLevel) }}
+          </span>
+          <a
+            href="{{ route('family_profiles.show', { id: activeProfile.id }) }}"
+            class="btn btn--ghost btn--sm"
+          >
+            Letter of Authority
+          </a>
+        </div>
+      </div>
+      @if(latestBatchRun && (latestBatchLines.length > 0 || latestBatchRun.status === 'failed'))
+        <section class="ui-card" style="margin-bottom:16px;">
+          <div class="ui-step-head" style="margin-bottom:10px;">
+            <h2 class="ui-card__title" style="margin:0;">
+              Latest Batch #{{ latestBatchRun.id }}
+              ({{ latestBatchRun.dryRun ? 'Dry-Run Preview' : 'Live' }})
+            </h2>
+            <span
+              class="ui-pill {{ latestBatchRun.status === 'failed' ? 'ui-pill--err' : 'ui-pill--info' }}"
+            >
+              {{ latestBatchRun.status }}
+            </span>
+          </div>
+          @if(latestBatchLines.length === 0)
+            <p class="ui-card__desc">
+              This batch ended before sending any messages (for example, missing authority confirmation or a server restart). Check System Check and re-queue from Monthly Routine.
+            </p>
+          @else
+            <div class="ui-stack" style="gap:6px;font-size:13px;">
+              @each(line in latestBatchLines)
+                <div
+                  style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 10px;border-radius:var(--r);background:var(--paper);border:1px solid var(--line);"
+                >
+                  <span>
+                    <strong>{{ line.brokerName }}</strong>
+                    @if(line.recipient)
+                      → {{ line.recipient }}
+                    @end
+                  </span>
+                  <span
+                    style="color:{{ line.kind === 'failed' ? 'var(--err)' : 'var(--muted)' }};font-size:12px;"
+                  >
+                    {{ line.kind === 'would_send' ? 'Would send' : line.kind }}
+                    @if(line.kind === 'failed' && line.detail)
+                      · {{ line.detail }}
+                    @elseif(line.disclosedFields.length > 0)
+                      · {{ line.disclosedFields.map((f) => fieldLabel(f)).join(', ') }}
+                    @end
+                  </span>
+                </div>
+              @end
+            </div>
+          @end
+        </section>
+      @end
+
+      <form
+        method="GET"
+        action="{{ route('brokers.index') }}"
+        class="ui-card"
+        style="margin-bottom:16px;padding:14px 16px;"
+      >
+        <input type="hidden" name="profile" value="{{ activeProfile.slug }}" />
+        <div class="ui-toolbar" style="align-items:flex-end;">
+          <div class="ui-field" style="flex:1;min-width:190px;">
+            <label class="ui-label" style="font-size:12px;" for="broker-search">Search</label>
+            <input
+              id="broker-search"
+              type="search"
+              name="q"
+              value="{{ filters.q || '' }}"
+              placeholder="Search broker name or category…"
+              class="ui-input"
+              style="height:34px;"
+            />
+          </div>
+          <div class="ui-field">
+            <label class="ui-label" style="font-size:12px;" for="filter-region">Region</label>
+            <select
+              id="filter-region"
+              name="region"
+              class="ui-select ui-select--inline"
+              style="min-width:105px;"
+            >
+              <option value="">All regions</option>
+              <option value="uk" {{ filters.region === 'uk' ? 'selected' : '' }}>UK</option>
+              <option value="eu" {{ filters.region === 'eu' ? 'selected' : '' }}>EU</option>
+              <option value="us" {{ filters.region === 'us' ? 'selected' : '' }}>US</option>
+              <option value="global" {{ filters.region === 'global' ? 'selected' : '' }}>
+                Global
+              </option>
+            </select>
+          </div>
+          <div class="ui-field">
+            <label class="ui-label" style="font-size:12px;" for="filter-tier">List</label>
+            <select
+              id="filter-tier"
+              name="tier"
+              class="ui-select ui-select--inline"
+              style="min-width:120px;"
+            >
+              <option value="">All lists</option>
+              <option value="core" {{ filters.tier === 'core' ? 'selected' : '' }}>Priority</option>
+              <option value="extended" {{ filters.tier === 'extended' ? 'selected' : '' }}>
+                Extended
+              </option>
+            </select>
+          </div>
+          <div class="ui-field">
+            <label class="ui-label" style="font-size:12px;" for="filter-status">Status</label>
+            <select
+              id="filter-status"
+              name="status"
+              class="ui-select ui-select--inline"
+              style="min-width:140px;"
+            >
+              <option value="">All statuses</option>
+              <option value="not_started" {{ filters.status === 'not_started' ? 'selected' : '' }}>
+                Not started
+              </option>
+              <option value="sent" {{ filters.status === 'sent' ? 'selected' : '' }}>Sent</option>
+              <option
+                value="manual_pending"
+                {{ filters.status === 'manual_pending' ? 'selected' : '' }}
+              >
+                Form pending
+              </option>
+              <option
+                value="delivery_unknown"
+                {{ filters.status === 'delivery_unknown' ? 'selected' : '' }}
+              >
+                Needs check
+              </option>
+              <option
+                value="awaiting_verification"
+                {{ filters.status === 'awaiting_verification' ? 'selected' : '' }}
+              >
+                Verify needed
+              </option>
+              <option
+                value="confirmed_removed"
+                {{ filters.status === 'confirmed_removed' ? 'selected' : '' }}
+              >
+                Removed
+              </option>
+              <option value="suppressed" {{ filters.status === 'suppressed' ? 'selected' : '' }}>
+                Suppressed
+              </option>
+              <option
+                value="no_data_found"
+                {{ filters.status === 'no_data_found' ? 'selected' : '' }}
+              >
+                No data found
+              </option>
+              <option value="overdue" {{ filters.status === 'overdue' ? 'selected' : '' }}>
+                Overdue
+              </option>
+              <option value="bounced" {{ filters.status === 'bounced' ? 'selected' : '' }}>
+                Bounced
+              </option>
+              <option value="refused" {{ filters.status === 'refused' ? 'selected' : '' }}>
+                Refused
+              </option>
+            </select>
+          </div>
+          <button type="submit" class="btn btn--secondary btn--sm" style="height:34px;">
+            Filter
+          </button>
+        </div>
+      </form>
+
+      <div class="ui-table-wrap">
+        <table class="ui-table">
+          <thead>
+            <tr>
+              <th>Broker</th>
+              <th>Region &amp; Method</th>
+              <th>Status</th>
+              <th style="text-align:right;">Quick Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @if(rows.length === 0)
+              <tr>
+                <td colspan="4" style="text-align:center;padding:28px 16px;color:var(--muted);">
+                  No brokers match your current search or filters.
+                  <a
+                    href="{{ route('brokers.index', {}, { qs: { profile: activeProfile.slug } }) }}"
+                    style="text-decoration:underline;margin-left:6px;"
+                  >
+                    Reset filters
+                  </a>
+                </td>
+              </tr>
+            @else
+              @each(row in rows)
+              <tr>
+                <td>
+                  <div
+                    style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:3px;"
+                  >
+                    <strong>{{ row.broker.name }}</strong>
+                    <span class="ui-pill ui-pill--muted" style="font-size:11px;padding:1px 7px;">
+                      {{ row.broker.tier === 'core' ? 'Priority' : 'Extended' }}
+                    </span>
+                    @if(row.broker.needsRegistryUpdate)
+                      <span class="ui-pill ui-pill--err" style="font-size:11px;padding:1px 7px;">
+                        Needs address check
+                      </span>
+                    @end
+                  </div>
+                  @if(row.broker.notes)
+                    <p class="ui-card__desc" style="font-size:12.5px;">{{ row.broker.notes }}</p>
+                  @end
+                </td>
+                <td style="white-space:nowrap;">
+                  <div style="font-weight:500;">
+                    {{ row.broker.region.toUpperCase() }}
+                    ·
+                    {{
+                      row.broker.method === 'web_form'
+                        ? 'Web form'
+                        : row.broker.method === 'both'
+                          ? 'Email + form'
+                          : 'Email'
+                    }}
+                  </div>
+                  <div style="font-size:12px;color:var(--muted);">
+                    {{ row.broker.difficulty }}
+                    effort
+                  </div>
+                </td>
+                <td style="white-space:nowrap;">
+                  <span class="ui-pill ui-pill--{{ statusTone(row.status) }}">
+                    {{ statusLabel(row.status) }}
+                  </span>
+                </td>
+                <td style="white-space:nowrap;">
+                  <div class="ui-toolbar" style="justify-content:flex-end;gap:6px;">
+                    @if(row.status === 'not_started' || row.status === 'manual_pending')
+                      @form({ route: 'broker_cases.store', method: 'POST' })
+                        <input
+                          type="hidden"
+                          name="familyProfileId"
+                          value="{{ activeProfile.id }}"
+                        />
+                        <input type="hidden" name="brokerId" value="{{ row.broker.id }}" />
+                        <input type="hidden" name="status" value="sent" />
+                        <button
+                          type="submit"
+                          class="btn btn--secondary btn--sm"
+                          style="height:32px;"
+                        >
+                          Mark Sent
+                        </button>
+                      @end
+                    @elseif(row.status === 'sent' ||
+                    row.status === 'awaiting_verification' ||
+                    row.status === 'overdue' ||
+                    row.status === 'delivery_unknown')
+                      @form({ route: 'broker_cases.store', method: 'POST' })
+                        <input
+                          type="hidden"
+                          name="familyProfileId"
+                          value="{{ activeProfile.id }}"
+                        />
+                        <input type="hidden" name="brokerId" value="{{ row.broker.id }}" />
+                        <input type="hidden" name="status" value="confirmed_removed" />
+                        <button
+                          type="submit"
+                          class="btn btn--secondary btn--sm"
+                          style="height:32px;"
+                        >
+                          Mark Removed
+                        </button>
+                      @end
+                    @end
+                    @if(row.broker.optOutUrl)
+                      <a
+                        href="{{ row.broker.optOutUrl }}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="btn btn--secondary btn--sm"
+                        style="height:32px;"
+                      >
+                        Form ↗
+                      </a>
+                    @end
+
+                    <a
+                      href="{{
+                        route(
+                          'brokers.show',
+                          { id: row.broker.id },
+                          { qs: { profile: activeProfile.slug } },
+                        )
+                      }}"
+                      class="btn btn--ghost btn--sm"
+                      style="height:32px;"
+                    >
+                      Details →
+                    </a>
+                  </div>
+                </td>
+              </tr>
+              @end
+            @end
+          </tbody>
+        </table>
+      </div>
+
+      @if(pagination.totalFiltered > 0)
+        @let(rangeStart = (pagination.currentPage - 1) * pagination.pageSize + 1)
+        @let(rangeEnd = Math.min(pagination.currentPage * pagination.pageSize, pagination.totalFiltered))
+        <nav
+          aria-label="Broker list pagination"
+          class="ui-toolbar"
+          style="justify-content:space-between;margin-top:16px;font-size:13px;"
+        >
+          <span style="color:var(--muted);">
+            Showing {{ rangeStart }}–{{ rangeEnd }} of {{ pagination.totalFiltered }} broker(s)
+          </span>
+          @if(pagination.totalPages > 1)
+            <div class="ui-toolbar" style="gap:8px;">
+              <span aria-current="page" style="color:var(--muted);">
+                Page {{ pagination.currentPage }} of {{ pagination.totalPages }}
+              </span>
+              @if(pagination.currentPage > 1)
+                <a
+                  class="btn btn--secondary btn--sm"
+                  href="{{
+                    route(
+                      'brokers.index',
+                      {},
+                      {
+                        qs: {
+                          profile: activeProfile.slug,
+                          q: filters.q || undefined,
+                          region: filters.region || undefined,
+                          tier: filters.tier || undefined,
+                          status: filters.status || undefined,
+                          page: pagination.currentPage - 1,
+                        },
+                      },
+                    )
+                  }}"
+                >
+                  ← Previous
+                </a>
+              @end
+              @if(pagination.currentPage < pagination.totalPages)
+                <a
+                  class="btn btn--secondary btn--sm"
+                  href="{{
+                    route(
+                      'brokers.index',
+                      {},
+                      {
+                        qs: {
+                          profile: activeProfile.slug,
+                          q: filters.q || undefined,
+                          region: filters.region || undefined,
+                          tier: filters.tier || undefined,
+                          status: filters.status || undefined,
+                          page: pagination.currentPage + 1,
+                        },
+                      },
+                    )
+                  }}"
+                >
+                  Next →
+                </a>
+              @end
+            </div>
+          @end
+        </nav>
+      @end
+    @end
+  @end
+@end

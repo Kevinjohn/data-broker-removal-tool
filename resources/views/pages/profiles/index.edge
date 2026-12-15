@@ -1,0 +1,131 @@
+@layouts.app({ title: 'Family Profiles' })
+  @page()
+    <div class="ui-page-head">
+      <div>
+        <h1>Family Profiles</h1>
+        <p class="ui-subtitle">
+          Manage household members, staged disclosure levels, and signed authority confirmation.
+        </p>
+      </div>
+      <a href="{{ route('family_profiles.create') }}" class="btn btn--primary btn--sm">
+        + Add Family Member
+      </a>
+    </div>
+
+    @if(profiles.length === 0)
+      <div class="ui-card" style="max-width:560px;">
+        <h2 class="ui-card__title">No family profiles yet</h2>
+        <p class="ui-card__desc" style="margin-bottom:14px;">
+          Add yourself or a household member to start tracking data broker removals.
+        </p>
+        <a href="{{ route('family_profiles.create') }}" class="btn btn--primary btn--sm">
+          + Add Family Member
+        </a>
+      </div>
+    @else
+      <div x-data class="ui-stack" style="gap:12px;">
+        @each(p in profiles)
+          <div class="ui-card ui-card--row">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                <strong style="font-size:15px;">{{ p.fullName }}</strong>
+                <span class="ui-pill ui-pill--muted">{{ p.jurisdiction.toUpperCase() }}</span>
+                <span class="ui-pill ui-pill--info">
+                  {{ disclosureLabel(p.disclosureLevel) }} disclosure
+                </span>
+                @if(p.isRepresented && !p.canSendLive)
+                  <span class="ui-pill ui-pill--warn">Authority unconfirmed</span>
+                @elseif(p.isRepresented)
+                  <span class="ui-pill ui-pill--ok">Authority confirmed</span>
+                @end
+              </div>
+              <p class="ui-card__desc" style="font-size:13px;">
+                {{ p.emails.join(', ') }}
+              </p>
+            </div>
+            <div class="ui-toolbar" style="gap:6px;">
+              <a
+                href="{{ route('monthly_wizard.index', {}, { qs: { profile: p.slug } }) }}"
+                class="btn btn--primary btn--sm"
+              >
+                Monthly Routine
+              </a>
+              <a
+                href="{{ route('brokers.index', {}, { qs: { profile: p.slug } }) }}"
+                class="btn btn--secondary btn--sm"
+              >
+                All Brokers
+              </a>
+              <a
+                href="{{ route('family_profiles.show', { id: p.id }) }}"
+                class="btn btn--secondary btn--sm"
+              >
+                Letter of Authority
+              </a>
+              <a
+                href="{{ route('family_profiles.edit', { id: p.id }) }}"
+                class="btn btn--secondary btn--sm"
+              >
+                Edit
+              </a>
+              @form({
+                route: 'family_profiles.destroy',
+                routeParams: { id: p.id },
+                method: 'DELETE',
+              })
+                <button
+                  type="submit"
+                  class="btn btn--ghost btn--sm"
+                  data-confirm="Delete profile {{ p.fullName }} and all its tracked requests?"
+                  @click="if (!window.confirm($el.dataset.confirm)) $event.preventDefault()"
+                >
+                  Delete
+                </button>
+              @end
+            </div>
+          </div>
+        @end
+      </div>
+
+      @if(pagination.totalPages > 1)
+        <nav
+          aria-label="Pagination"
+          class="ui-toolbar"
+          style="justify-content:flex-end;margin-top:16px;font-size:13px;"
+        >
+          <span aria-current="page" style="color:var(--muted);">
+            Page {{ pagination.currentPage }} of {{ pagination.totalPages }}
+          </span>
+          @if(pagination.currentPage > 1)
+            <a
+              class="btn btn--secondary btn--sm"
+              href="{{
+                route(
+                  'family_profiles.index',
+                  {},
+                  { qs: { page: pagination.currentPage - 1 } },
+                )
+              }}"
+            >
+              Previous
+            </a>
+          @end
+          @if(pagination.currentPage < pagination.totalPages)
+            <a
+              class="btn btn--secondary btn--sm"
+              href="{{
+                route(
+                  'family_profiles.index',
+                  {},
+                  { qs: { page: pagination.currentPage + 1 } },
+                )
+              }}"
+            >
+              Next
+            </a>
+          @end
+        </nav>
+      @end
+    @end
+  @end
+@end

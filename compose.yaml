@@ -1,0 +1,19 @@
+services:
+  app:
+    build: .
+    ports:
+      - '3333:3333'
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3333
+      ERASER_DB_PATH: /data/db.sqlite3
+      ERASER_EMBEDDED_WORKER: 'true'
+    volumes:
+      - eraser_data:/data
+    restart: unless-stopped
+
+volumes:
+  eraser_data:

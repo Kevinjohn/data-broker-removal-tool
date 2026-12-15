@@ -1,0 +1,482 @@
+@layouts.app({ title: 'Monthly Routine' })
+  @page()
+    <div class="ui-page-head" style="margin-bottom:16px;">
+      <div>
+        <h1>Last Friday Monthly Routine</h1>
+        <p class="ui-subtitle">
+          Work through each family member in 3 quick steps: triage replies, approve this month's emails, and knock out 2 web forms.
+        </p>
+      </div>
+      @if(activeProfile)
+        <form method="GET" action="{{ route('monthly_wizard.index') }}" class="ui-toolbar">
+          <input type="hidden" name="profile" value="{{ activeProfile.slug }}" />
+          <label for="monthly-tier" class="ui-label" style="font-size:13px;">List:</label>
+          <select
+            id="monthly-tier"
+            name="tier"
+            class="ui-select ui-select--inline"
+            onchange="this.form.submit()"
+          >
+            <option value="core" {{ activeTier === 'core' ? 'selected' : '' }}>
+              Priority brokers (50)
+            </option>
+            <option value="extended" {{ activeTier === 'extended' ? 'selected' : '' }}>
+              Extended US/people-search (22)
+            </option>
+          </select>
+        </form>
+      @end
+    </div>
+
+    @if(householdSummaries.length > 0)
+      <nav aria-label="Household members" class="ui-member-strip">
+        @each(member in householdSummaries)
+          @let(isCurrent = activeProfile && member.id === activeProfile.id)
+          <a
+            href="{{
+              route('monthly_wizard.index', {}, { qs: { profile: member.slug, tier: activeTier } })
+            }}"
+            class="ui-member-tab {{ isCurrent ? 'ui-member-tab--active' : '' }}"
+          >
+            <span>{{ member.fullName }}</span>
+            @if(member.triageCount > 0)
+              <span class="ui-pill ui-pill--warn" style="padding:1px 7px;font-size:11px;">
+                {{ member.triageCount }} to review
+              </span>
+            @elseif(member.queuedCount > 0)
+              <span class="ui-pill ui-pill--info" style="padding:1px 7px;font-size:11px;">
+                Sending…
+              </span>
+            @else
+              <span class="ui-pill ui-pill--ok" style="padding:1px 7px;font-size:11px;">
+                Ready
+              </span>
+            @end
+          </a>
+        @end
+        <a href="{{ route('family_profiles.create') }}" class="ui-member-tab ui-member-tab--add">
+          + Add member
+        </a>
+      </nav>
+    @end
+
+    @if(!activeProfile)
+      <div class="ui-card" style="max-width:560px;">
+        <h2 class="ui-card__title">Add your first family member</h2>
+        <p class="ui-card__desc" style="margin-bottom:14px;">
+          Create a profile for yourself (or a family member) to unlock your monthly erasure checklist.
+        </p>
+        <a href="{{ route('family_profiles.create') }}" class="btn btn--primary btn--sm">
+          + Add Family Member
+        </a>
+      </div>
+    @else
+      <div class="ui-stack">
+        @if(latestFailedBatch)
+          <div class="ui-banner ui-banner--warn" role="alert">
+            <strong>Last live batch #{{ latestFailedBatch.id }} failed</strong> —
+            <a
+              href="{{ route('brokers.index', {}, { qs: { profile: activeProfile.slug } }) }}"
+              style="text-decoration:underline;font-weight:600;"
+            >
+              inspect batch details
+            </a>
+            or check your mail settings on
+            <a href="{{ route('system_checks.index') }}" style="text-decoration:underline;">
+              System Check
+            </a>.
+          </div>
+        @end
+
+        @if(rottenBrokers.length > 0)
+          <div class="ui-banner ui-banner--warn">
+            <strong>{{ rottenBrokers.length }} broker(s) paused due to repeated bounces:</strong>
+            @each(item in rottenBrokers)
+              <a
+                href="{{
+                  route('brokers.show', { id: item.id }, { qs: { profile: activeProfile.slug } })
+                }}"
+                style="text-decoration:underline;margin-left:4px;"
+              >
+                {{ item.name }} ({{ item.privacyEmail }})
+              </a>
+            @end
+          </div>
+        @end
+
+        <section class="ui-card">
+          <div class="ui-step-head">
+            <div class="ui-step-title">
+              <span class="ui-step-num">1</span>
+              <h2 class="ui-card__title" style="margin:0;">Step 1 · Triage Broker Replies</h2>
+              <span class="ui-pill {{ triageCases.length > 0 ? 'ui-pill--warn' : 'ui-pill--ok' }}">
+                {{ triageCases.length > 0 ? `${triageCases.length} to review` : 'All clear' }}
+              </span>
+            </div>
+            @if(imapConfigured)
+              @form({ route: 'reply_scans.store', method: 'POST' })
+                <button type="submit" class="btn btn--secondary btn--sm">Scan Privacy Inbox</button>
+              @end
+            @end
+          </div>
+
+          @if(triageCases.length === 0)
+            <p class="ui-card__desc">
+              Inbox zero — no unreviewed broker replies, verification links, or uncertain deliveries for
+              <strong>{{ activeProfile.fullName }}</strong>.
+            </p>
+          @else
+            <div class="ui-stack" style="gap:10px;">
+              @each(item in triageCases)
+                <div
+                  style="padding:14px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--paper);"
+                >
+                  <div
+                    style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px;"
+                  >
+                    <strong>{{ item.broker.name }}</strong>
+                    <span class="ui-pill ui-pill--{{ statusTone(item.suggestedStatus || item.status) }}">
+                      {{ item.suggestedStatus ? `Suggested: ${statusLabel(item.suggestedStatus)}` : statusLabel(item.status) }}
+                    </span>
+                  </div>
+                  @if(item.latestReplySnippet)
+                    <p class="ui-card__desc" style="margin-bottom:10px;">
+                      {{ item.latestReplySnippet }}
+                    </p>
+                  @elseif(item.notes)
+                    <p class="ui-card__desc" style="margin-bottom:10px;">
+                      {{ item.notes }}
+                    </p>
+                  @end
+                  <div class="ui-toolbar">
+                    @if(item.verificationUrl)
+                      <a
+                        href="{{ item.verificationUrl }}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="btn btn--primary btn--sm"
+                      >
+                        Open Verify Link →
+                      </a>
+                    @end
+                    @form({ route: 'broker_cases.store', method: 'POST' })
+                      <input type="hidden" name="familyProfileId" value="{{ activeProfile.id }}" />
+                      <input type="hidden" name="brokerId" value="{{ item.broker.id }}" />
+                      <input type="hidden" name="status" value="confirmed_removed" />
+                      <button type="submit" class="btn btn--secondary btn--sm">Mark Removed</button>
+                    @end
+                    @form({ route: 'broker_cases.store', method: 'POST' })
+                      <input type="hidden" name="familyProfileId" value="{{ activeProfile.id }}" />
+                      <input type="hidden" name="brokerId" value="{{ item.broker.id }}" />
+                      <input type="hidden" name="status" value="awaiting_verification" />
+                      <button type="submit" class="btn btn--secondary btn--sm">Needs Verify</button>
+                    @end
+                    @form({ route: 'broker_cases.store', method: 'POST' })
+                      <input type="hidden" name="familyProfileId" value="{{ activeProfile.id }}" />
+                      <input type="hidden" name="brokerId" value="{{ item.broker.id }}" />
+                      <input type="hidden" name="status" value="refused" />
+                      <button type="submit" class="btn btn--secondary btn--sm">Mark Refused</button>
+                    @end
+                    <a
+                      href="{{
+                        route(
+                          'brokers.show',
+                          { id: item.broker.id },
+                          { qs: { profile: activeProfile.slug } },
+                        )
+                      }}"
+                      class="btn btn--ghost btn--sm"
+                    >
+                      Details →
+                    </a>
+                  </div>
+                </div>
+              @end
+            </div>
+          @end
+        </section>
+
+        <section
+          class="ui-card"
+          x-data="{
+            selectedCount: {{ recommendedEmails.length }},
+            submitting: false,
+            init() {
+              this.syncCount()
+            },
+            syncCount() {
+              this.selectedCount = this.$root.querySelectorAll('input[name=\'brokerIds[]\']:checked').length
+            },
+            setAll(checked) {
+              this.$root.querySelectorAll('input[name=\'brokerIds[]\']').forEach((el) => { el.checked = checked })
+              this.syncCount()
+            },
+          }"
+        >
+          <div class="ui-step-head">
+            <div class="ui-step-title">
+              <span class="ui-step-num">2</span>
+              <h2 class="ui-card__title" style="margin:0;">
+                Step 2 · Approve This Month's Exact Email Queue
+              </h2>
+              <span class="ui-pill ui-pill--info" x-text="selectedCount + ' selected'">
+                {{ recommendedEmails.length }} selected
+              </span>
+            </div>
+            @if(recommendedEmails.length > 0)
+              <div class="ui-toolbar" style="gap:6px;">
+                <button type="button" class="btn btn--ghost btn--sm" @click="setAll(true)">
+                  Select all
+                </button>
+                <button type="button" class="btn btn--ghost btn--sm" @click="setAll(false)">
+                  Clear
+                </button>
+              </div>
+            @end
+          </div>
+
+          @if(queuedBatches.length > 0)
+            <div class="ui-banner ui-banner--info" style="margin-bottom:14px;">
+              <strong>{{ queuedBatches.length }} batch(es) currently queued or sending</strong>
+              for {{ activeProfile.fullName }} — emails dispatch gradually with polite delays.
+            </div>
+          @end
+
+          @if(activeProfile.isRepresented && !activeProfile.canSendLive)
+            <div class="ui-banner ui-banner--warn" role="alert" style="margin-bottom:14px;">
+              Confirm signed Letter of Authority in
+              <a
+                href="{{ route('family_profiles.edit', { id: activeProfile.id }) }}"
+                style="text-decoration:underline;font-weight:600;"
+              >
+                profile settings
+              </a>
+              before queueing live emails.
+            </div>
+          @end
+
+          @if(recommendedEmails.length === 0)
+            <p class="ui-card__desc">
+              All caught up — no email requests are due in this list right now.
+            </p>
+          @else
+            @form({ route: 'batch_runs.store', method: 'POST', '@submit': 'submitting = true' })
+              <input type="hidden" name="familyProfileId" value="{{ activeProfile.id }}" />
+              <input type="hidden" name="tier" value="{{ activeTier }}" />
+              <input type="hidden" name="dryRun" value="false" />
+              <input type="hidden" name="requireSelection" value="true" />
+              <input type="hidden" name="limit" value="{{ maxEmailSuggestion }}" />
+
+              <div class="ui-stack" style="gap:8px;margin-bottom:16px;">
+                @each(task in recommendedEmails)
+                  <label class="ui-check-row">
+                    <input
+                      type="checkbox"
+                      name="brokerIds[]"
+                      value="{{ task.broker.id }}"
+                      checked
+                      @change="syncCount()"
+                    />
+                    <div style="flex:1;min-width:0;">
+                      <div
+                        style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:3px;"
+                      >
+                        <span>
+                          <strong>{{ task.broker.name }}</strong>
+                          <span style="color:var(--muted);font-size:13px;">
+                            → {{ task.broker.privacyEmail }}
+                          </span>
+                        </span>
+                        <span class="ui-toolbar" style="gap:6px;">
+                          <span class="ui-pill ui-pill--muted">
+                            {{ task.broker.region.toUpperCase() }}
+                          </span>
+                          <span class="ui-pill ui-pill--info">
+                            {{ task.taskKind === 'initial' ? 'Initial request' : 'Follow-up' }}
+                          </span>
+                          <a
+                            href="{{
+                              route(
+                                'brokers.show',
+                                { id: task.broker.id },
+                                { qs: { profile: activeProfile.slug } },
+                              )
+                            }}"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style="font-size:12px;color:var(--muted);text-decoration:underline;"
+                            @click.stop
+                          >
+                            Preview email ↗
+                          </a>
+                        </span>
+                      </div>
+                      <p class="ui-card__desc" style="font-size:12.5px;">
+                        Shares:
+                        {{ task.disclosedFields.map((f) => fieldLabel(f)).join(', ') }}
+                        · {{ task.reason }}
+                      </p>
+                    </div>
+                  </label>
+                @end
+              </div>
+
+              <div class="ui-toolbar">
+                <button
+                  type="submit"
+                  class="btn btn--primary"
+                  :disabled="submitting || selectedCount === 0 || {{ activeProfile.canSendLive && queuedBatches.length === 0 ? 'false' : 'true' }}"
+                  {{ activeProfile.canSendLive && queuedBatches.length === 0 ? '' : 'disabled' }}
+                >
+                  <span
+                    x-text="submitting ? 'Queueing…' : (selectedCount === 0 ? 'Select at least 1 broker' : 'Approve & Queue ' + selectedCount + ' Selected Email' + (selectedCount === 1 ? '' : 's'))"
+                  >
+                    Approve &amp; Queue {{ recommendedEmails.length }} Selected Emails
+                  </span>
+                </button>
+                <a
+                  href="{{ route('brokers.index', {}, { qs: { profile: activeProfile.slug } }) }}"
+                  class="btn btn--ghost btn--sm"
+                >
+                  Browse all 72 brokers →
+                </a>
+              </div>
+            @end
+          @end
+        </section>
+
+        <section class="ui-card">
+          <div class="ui-step-head">
+            <div class="ui-step-title">
+              <span class="ui-step-num">3</span>
+              <h2 class="ui-card__title" style="margin:0;">Step 3 · 2 Quick-Win Web Forms</h2>
+              <span class="ui-pill ui-pill--muted">{{ quickWinWebForms.length }} suggested</span>
+            </div>
+          </div>
+
+          <div
+            x-data="{
+              copied: '',
+              async copyField(key, value) {
+                try {
+                  await navigator.clipboard.writeText(value)
+                  this.copied = key
+                  setTimeout(() => { if (this.copied === key) this.copied = '' }, 1600)
+                } catch {}
+              },
+            }"
+          >
+            <div
+              class="ui-toolbar"
+              style="margin-bottom:14px;padding:10px 12px;border-radius:var(--r);background:var(--paper);border:1px solid var(--line);"
+            >
+              <span class="ui-card__desc" style="font-weight:500;">Quick-copy for forms:</span>
+              <button
+                type="button"
+                class="btn btn--secondary btn--sm"
+                data-copy="{{ activeProfile.fullName }}"
+                @click="copyField('name', $el.dataset.copy)"
+                x-text="copied === 'name' ? 'Copied Name ✓' : 'Copy Name'"
+              >
+                Copy Name
+              </button>
+              <button
+                type="button"
+                class="btn btn--secondary btn--sm"
+                data-copy="{{ activeProfile.emails[0] || '' }}"
+                @click="copyField('email', $el.dataset.copy)"
+                x-text="copied === 'email' ? 'Copied Email ✓' : 'Copy Email'"
+              >
+                Copy Email
+              </button>
+            </div>
+
+            @if(quickWinWebForms.length === 0)
+              <p class="ui-card__desc">
+                No quick-win web forms remaining for {{ activeProfile.fullName }}.
+              </p>
+            @else
+              <div class="ui-stack" style="gap:10px;">
+                @each(task in quickWinWebForms)
+                  <div
+                    class="ui-card--row"
+                    style="padding:14px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--paper);"
+                  >
+                    <div>
+                      <strong>{{ task.broker.name }}</strong>
+                      <p class="ui-card__desc" style="font-size:12.5px;margin-top:2px;">
+                        {{ task.broker.region.toUpperCase() }} · {{ task.broker.difficulty }} effort · {{ task.reason }}
+                      </p>
+                    </div>
+                    <div class="ui-toolbar">
+                      <a
+                        href="{{ task.broker.optOutUrl }}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="btn btn--secondary btn--sm"
+                      >
+                        Open Opt-Out Form →
+                      </a>
+                      @form({ route: 'broker_cases.store', method: 'POST' })
+                        <input type="hidden" name="familyProfileId" value="{{ activeProfile.id }}" />
+                        <input type="hidden" name="brokerId" value="{{ task.broker.id }}" />
+                        <input type="hidden" name="status" value="sent" />
+                        <input type="hidden" name="channel" value="web_form" />
+                        <button type="submit" class="btn btn--primary btn--sm">
+                          Mark Submitted
+                        </button>
+                      @end
+                    </div>
+                  </div>
+                @end
+              </div>
+            @end
+          </div>
+        </section>
+
+        @if(recheckTasks.length > 0)
+          <section class="ui-card">
+            <div class="ui-step-head">
+              <div class="ui-step-title">
+                <h2 class="ui-card__title" style="margin:0;">Periodic Rechecks Due</h2>
+                <span class="ui-pill ui-pill--info">{{ recheckTasks.length }} due</span>
+              </div>
+            </div>
+            <p class="ui-card__desc" style="margin-bottom:12px;">
+              Previously removed brokers whose recheck window has arrived — verify data has not reappeared, or reset to send a fresh request.
+            </p>
+            <div class="ui-stack" style="gap:8px;">
+              @each(task in recheckTasks)
+                <div
+                  class="ui-card--row"
+                  style="padding:12px 14px;border:1px solid var(--line-2);border-radius:var(--r);background:var(--paper);"
+                >
+                  <div>
+                    <strong>{{ task.broker.name }}</strong>
+                    <p class="ui-card__desc" style="font-size:12.5px;">{{ task.reason }}</p>
+                  </div>
+                  <div class="ui-toolbar" style="gap:6px;">
+                    @form({ route: 'broker_cases.store', method: 'POST' })
+                      <input type="hidden" name="familyProfileId" value="{{ activeProfile.id }}" />
+                      <input type="hidden" name="brokerId" value="{{ task.broker.id }}" />
+                      <input type="hidden" name="status" value="confirmed_removed" />
+                      <input type="hidden" name="notes" value="Recheck confirmed clear" />
+                      <button type="submit" class="btn btn--secondary btn--sm">Still Clear</button>
+                    @end
+                    @form({ route: 'broker_cases.store', method: 'POST' })
+                      <input type="hidden" name="familyProfileId" value="{{ activeProfile.id }}" />
+                      <input type="hidden" name="brokerId" value="{{ task.broker.id }}" />
+                      <input type="hidden" name="status" value="not_started" />
+                      <input type="hidden" name="notes" value="Re-listed; queued for fresh request" />
+                      <button type="submit" class="btn btn--ghost btn--sm">Re-request</button>
+                    @end
+                  </div>
+                </div>
+              @end
+            </div>
+          </section>
+        @end
+      </div>
+    @end
+  @end
+@end
