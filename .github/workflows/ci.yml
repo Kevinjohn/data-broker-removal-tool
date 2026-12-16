@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Test
+        env:
+          APP_KEY: 12345678901234567890123456789012
+          APP_URL: http://127.0.0.1:3333
+          HOST: 127.0.0.1
+          PORT: 3333
+          LOG_LEVEL: silent
+          MAIL_MAILER: smtp
+          MAIL_FROM_NAME: Privacy Requests
+          MAIL_FROM_ADDRESS: privacy@example.com
+        run: pnpm test --suites=unit,functional
+
+      - name: Build
+        run: pnpm run build

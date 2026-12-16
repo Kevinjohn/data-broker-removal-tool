@@ -1,0 +1,14 @@
+@let(errorText = flashMessages?.get('error') || flashMessages?.get('errorsBag.E_INVALID_CREDENTIALS'))
+@let(successText = flashMessages?.get('notice') || flashMessages?.get('success'))
+<div class="flash-container">
+  @if(errorText)
+    @alert.root({ variant: 'destructive', autoDismiss: true })
+      @!alert.title({ text: errorText })
+    @end
+  @end
+  @if(successText)
+    @alert.root({ variant: 'success', autoDismiss: true })
+      @!alert.title({ text: successText })
+    @end
+  @end
+</div>

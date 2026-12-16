@@ -1,0 +1,10 @@
+@let(titleFromSlot = await $slots.main())
+@let(classes = ['alert__title'])
+
+<div {{ $props.except(['text']).merge({ class: classes }).toAttrs() }}>
+  @if(titleFromSlot.trim())
+    {{{ titleFromSlot }}}
+  @else
+    {{ $props.get('text') }}
+  @end
+</div>

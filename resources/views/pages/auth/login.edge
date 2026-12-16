@@ -1,0 +1,52 @@
+@layouts.auth({ title: 'Sign in' })
+  <h1 style="margin-bottom:6px;">Sign in</h1>
+  <p class="ui-subtitle" style="margin-bottom:20px;">
+    Access your household data broker removal workspace.
+  </p>
+
+  @if(flashMessages?.has('errorsBag.E_INVALID_CREDENTIALS'))
+    <div class="ui-banner ui-banner--warn" role="alert" style="margin-bottom:16px;">
+      Invalid email address or password. Please try again.
+    </div>
+  @end
+
+  @form({ route: 'session.store', method: 'POST' })
+    <div class="ui-form-grid">
+      <div class="ui-field">
+        <label class="ui-label" for="email">Email</label>
+        <input
+          id="email"
+          name="email"
+          type="email"
+          autocomplete="email"
+          class="ui-input"
+          required
+          autofocus
+          value="{{ old('email', '') }}"
+        />
+        @if(flashMessages?.has('inputErrorsBag.email'))
+          <p class="ui-hint" style="color:var(--err);">
+            {{ flashMessages.get('inputErrorsBag.email')[0] }}
+          </p>
+        @end
+      </div>
+      <div class="ui-field">
+        <label class="ui-label" for="password">Password</label>
+        <input
+          id="password"
+          name="password"
+          type="password"
+          autocomplete="current-password"
+          class="ui-input"
+          required
+        />
+        @if(flashMessages?.has('inputErrorsBag.password'))
+          <p class="ui-hint" style="color:var(--err);">
+            {{ flashMessages.get('inputErrorsBag.password')[0] }}
+          </p>
+        @end
+      </div>
+      <button type="submit" class="btn btn--primary" style="width:100%;">Sign in</button>
+    </div>
+  @end
+@end

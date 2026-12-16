@@ -1,0 +1,37 @@
+@layouts.app({ title: `Letter of Authority — ${profile.fullName}` })
+  @page()
+    <style>
+      @media print {
+        header,
+        nav,
+        .no-print {
+          display: none !important;
+        }
+        .ui-pre {
+          border: none !important;
+          background: transparent !important;
+          padding: 0 !important;
+          font-size: 11pt !important;
+        }
+      }
+    </style>
+    <div class="ui-page-head no-print">
+      <div>
+        <a
+          href="{{ route('family_profiles.index') }}"
+          style="font-size:13px;color:var(--muted);display:inline-block;margin-bottom:8px;"
+        >
+          ← Back to Family Profiles
+        </a>
+        <h1>Letter of Authority — {{ profile.fullName }}</h1>
+        <p class="ui-subtitle">
+          Print and sign before sending GDPR requests on behalf of an adult family member.
+        </p>
+      </div>
+      <button type="button" class="btn btn--primary btn--sm" onclick="window.print()">
+        Print Letter
+      </button>
+    </div>
+    <pre class="ui-pre">{{ letter }}</pre>
+  @end
+@end

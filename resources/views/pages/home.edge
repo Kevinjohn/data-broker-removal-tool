@@ -1,0 +1,19 @@
+@layouts.marketing({ title: 'Data Broker Removal Tool' })
+  @page()
+    <div class="empty">
+      <h1>Data Broker Removal Tool</h1>
+      <p>
+        Private household tracker for UK GDPR, EU GDPR, and international data broker erasure requests.
+      </p>
+      <div style="margin-top:16px;">
+        @if(auth?.user)
+          <a href="{{ route('monthly_wizard.index') }}" class="btn btn--primary">
+            Open Monthly Routine →
+          </a>
+        @else
+          <a href="{{ route('session.create') }}" class="btn btn--primary">Sign in</a>
+        @end
+      </div>
+    </div>
+  @end
+@end
